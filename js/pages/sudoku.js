@@ -1,7 +1,7 @@
 import { toolHead } from './toolhead.js';
 import { icon } from '../icons.js';
 import { getSudoku, setSudoku } from '../storage.js';
-import { generate, conflicts, filledCount, PEERS } from '../sudoku.js';
+import { generate, conflicts, filledCount, isSolved, difficultyOf, PEERS } from '../sudoku.js';
 
 const PENCIL = '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/></svg>';
 const ERASE = '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 4H8l-7 8 7 8h13a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2Z"/><path d="m18 9-6 6"/><path d="m12 9 6 6"/></svg>';
@@ -38,6 +38,14 @@ export function render(root) {
     </div>
     <div class="sdk-pad" role="group" aria-label="แป้นตัวเลข">
       ${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button type="button" class="sdk-key surface" data-n="${n}">${n}</button>`).join('')}
+    </div>
+    <div class="scrim sdk-win-scrim" hidden>
+      <div class="sdk-win" role="dialog" aria-modal="true" aria-labelledby="sdk-win-title">
+        <span class="sdk-win-check">${icon('check', 28, 2.2)}</span>
+        <span class="sdk-win-level">ด่าน ${s.level}</span>
+        <h2 id="sdk-win-title" class="sdk-win-title">ผ่านด่านแล้ว</h2>
+        <button type="button" class="sdk-win-next">ด่านถัดไป (${s.level + 1} · ${difficultyOf(s.level + 1).label})</button>
+      </div>
     </div>`;
 
   const cells = [...root.querySelectorAll('.sdk-cell')];
@@ -79,11 +87,21 @@ export function render(root) {
       if (s.grid[i]) for (const p of PEERS[i]) s.notes[p] = s.notes[p].replace(String(n), '');
     }
     save(); paint();
+    if (isSolved(s.grid)) win();
   }
+
+  // ผ่านด่าน: ขึ้นด่านถัดไปในที่เก็บทันที (ปิดแอปตอนนี้ก็ไม่ต้องเล่นซ้ำ)
+  function win() {
+    s.sel = -1; paint();
+    root.querySelector('.sdk-board').classList.add('solved');
+    setSudoku({ level: s.level + 1, grid: null, notes: null });
+    root.querySelector('.sdk-win-scrim').hidden = false;
+  }
+  root.querySelector('.sdk-win-next').addEventListener('click', () => render(root));
 
   root.querySelector('.sdk-board').addEventListener('click', e => {
     const c = e.target.closest('.sdk-cell');
-    if (!c) return;
+    if (!c || !root.querySelector('.sdk-win-scrim').hidden) return;
     s.sel = +c.dataset.i;
     paint();
   });
