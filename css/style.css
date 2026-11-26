@@ -383,3 +383,41 @@ body.kb-open .disc-body { margin-top: 12px; }
   margin-top: 4px; height: 48px; border-radius: 24px; background: var(--ink); color: var(--white);
   text-align: center; font-weight: 600; font-size: 16px;
 }
+
+/* ซูโดกุ */
+.sdk-meta { display: flex; justify-content: space-between; align-items: baseline; margin-top: 12px; height: 24px; }
+.sdk-level { font-family: var(--font-head); font-weight: 500; font-size: 18px; }
+.sdk-diff, .sdk-count { font-size: 14px; color: var(--gray); }
+.sdk-count { font-variant-numeric: tabular-nums; }
+.sdk-board {
+  margin-top: 12px;
+  width: 100%; aspect-ratio: 1;
+  display: grid; grid-template-columns: repeat(9, 1fr); grid-template-rows: repeat(9, 1fr);
+  background: var(--white);
+  box-shadow: 0 0 0 2px var(--ink);
+}
+.sdk-cell {
+  position: relative; min-width: 0;
+  display: flex; align-items: center; justify-content: center;
+  border-right: 1px solid #D4D4D8; border-bottom: 1px solid #D4D4D8;
+  font-family: var(--font-head); font-weight: 400; font-size: 22px; color: #3D5A99;
+  background: var(--white);
+}
+.sdk-cell:nth-child(9n) { border-right: 0; }
+.sdk-cell:nth-child(9n+3), .sdk-cell:nth-child(9n+6) { border-right: 2px solid var(--ink); }
+.sdk-cell:nth-child(n+73) { border-bottom: 0; }
+.sdk-cell:nth-child(n+19):nth-child(-n+27), .sdk-cell:nth-child(n+46):nth-child(-n+54) { border-bottom: 2px solid var(--ink); }
+.sdk-cell.given { font-weight: 600; color: var(--ink); }
+.sdk-cell.peer { background: var(--surface-flat); }
+.sdk-cell.same { background: #DCDCE0; }
+.sdk-cell.bad { background: #FDE7E5; color: #B42318; }
+.sdk-cell.sel { background: var(--ink); color: var(--white); }
+.sdk-notes { position: absolute; inset: 1px; display: grid; grid-template-columns: repeat(3, 1fr); }
+.sdk-notes span { display: flex; align-items: center; justify-content: center; font-family: 'Caveat', cursive; font-weight: 600; font-size: 13px; line-height: 1; color: var(--gray); }
+.sdk-cell.sel .sdk-notes span { color: var(--gray-on-black); }
+.sdk-tools { margin-top: 10px; height: 44px; display: flex; align-items: center; justify-content: space-between; }
+.sdk-tool { height: 44px; padding: 0 14px; border-radius: 22px; display: flex; align-items: center; gap: 6px; font-weight: 500; font-size: 15px; color: var(--gray); }
+.sdk-tool.on { background: var(--ink); color: var(--white); }
+.sdk-pad { margin-top: 10px; display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 5px; }
+.sdk-key { height: 52px; border-radius: 16px; font-family: var(--font-head); font-size: 24px; text-align: center; }
+.sdk-key:active { background: linear-gradient(180deg, #E9E9EB, #E1E1E3); }

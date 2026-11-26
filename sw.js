@@ -2,7 +2,7 @@
 const VERSION = new URL(self.location).searchParams.get('v') || 'dev';
 // BUILD ถูกเขียนใหม่อัตโนมัติทุก commit (.githooks/pre-commit) ให้ไฟล์นี้เปลี่ยนทุกครั้งที่ขึ้นเว็บ
 // เบราว์เซอร์จึงรู้ว่ามีของใหม่ แล้วแอปรีโหลดตัวเองเมื่อกลับมาเปิด
-const BUILD = '20261126074615';
+const BUILD = '20261126102029';
 const APP_CACHE = `random-app-${VERSION}-${BUILD}`;
 const FONT_CACHE = 'random-fonts';
 
@@ -42,7 +42,7 @@ self.addEventListener('install', e => {
 });
 
 // เก็บฟอนต์ไว้ตั้งแต่ติดตั้ง เปิดแบบออฟไลน์ครั้งแรกก็ยังได้ Prompt / Bai Jamjuree (ทำแบบพยายาม ไม่ให้การติดตั้งล้ม)
-const FONT_CSS = 'https://fonts.googleapis.com/css2?family=Bai+Jamjuree:wght@400;500;600&family=Prompt:wght@300;400;500;600&display=swap';
+const FONT_CSS = 'https://fonts.googleapis.com/css2?family=Bai+Jamjuree:wght@400;500;600&family=Prompt:wght@300;400;500;600&family=Caveat:wght@600&display=swap';
 async function precacheFonts() {
   try {
     const c = await caches.open(FONT_CACHE);
