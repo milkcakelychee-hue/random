@@ -1,0 +1,35 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "monotonous-spacing",
+        "value": "*",
+        "files": [
+          "design/Main.dc.html"
+        ],
+        "createdAt": "2026-11-26T06:59:43.495Z",
+        "reason": "design/ holds approved Claude Design reference artboards copied verbatim (not shipped app code); Claude triage"
+      },
+      {
+        "rule": "monotonous-spacing",
+        "value": "*",
+        "files": [
+          "design/Home-Pressed.dc.html"
+        ],
+        "createdAt": "2026-11-26T06:59:43.597Z",
+        "reason": "design/ holds approved Claude Design reference artboards copied verbatim (not shipped app code); Claude triage"
+      },
+      {
+        "rule": "low-contrast",
+        "value": "*",
+        "files": [
+          "design/Discount-Empty.dc.html"
+        ],
+        "createdAt": "2026-11-26T06:59:43.678Z",
+        "reason": "design/ holds approved Claude Design reference artboards copied verbatim (not shipped app code); Claude triage"
+      }
+    ]
+  }
+}
