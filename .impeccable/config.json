@@ -29,6 +29,15 @@
         ],
         "createdAt": "2026-11-26T06:59:43.678Z",
         "reason": "design/ holds approved Claude Design reference artboards copied verbatim (not shipped app code); Claude triage"
+      },
+      {
+        "rule": "monotonous-spacing",
+        "value": "*",
+        "files": [
+          "design/Home-Four.dc.html"
+        ],
+        "createdAt": "2026-11-26T07:45:03.594Z",
+        "reason": "design/ holds Claude Design reference artboards (Home-Four mirrors approved Main.dc.html spacing); Claude triage"
       }
     ]
   }

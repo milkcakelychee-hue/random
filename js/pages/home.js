@@ -1,9 +1,11 @@
 import { icon } from '../icons.js';
+import { getSudoku } from '../storage.js';
 
 const TOOLS = [
   { href: '#/compare',  icon: 'scale',            name: 'เทียบราคา', desc: 'ของชิ้นไหนคุ้มกว่า' },
   { href: '#/discount', icon: 'percent',          name: 'ส่วนลด',    desc: 'ลดไปเท่าไหร่ จ่ายเท่าไหร่' },
   { href: '#/convert',  icon: 'arrow-left-right', name: 'แปลงหน่วย', desc: 'น้ำหนัก ปริมาตร ความยาว' },
+  { href: '#/sudoku',   icon: 'grid-3x3',         name: 'ซูโดกุ',     desc: () => `เติมเลข 9×9 · ด่าน ${getSudoku().level}` },
 ];
 
 export function render(root) {
@@ -21,7 +23,7 @@ export function render(root) {
           </span>
           <span class="tool-text">
             <span class="tool-name">${t.name}</span>
-            <span class="tool-desc">${t.desc}</span>
+            <span class="tool-desc">${typeof t.desc === 'function' ? t.desc() : t.desc}</span>
           </span>
         </button>`).join('')}
     </div>`;

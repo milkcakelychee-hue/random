@@ -5,6 +5,7 @@ import * as compare from './pages/compare.js';
 import * as discount from './pages/discount.js';
 import * as convert from './pages/convert.js';
 import * as settings from './pages/settings.js';
+import * as sudoku from './pages/sudoku.js';
 
 // เส้นทาง → หน้า และแท็บที่เลือก
 const ROUTES = {
@@ -12,6 +13,7 @@ const ROUTES = {
   '/compare':  { page: compare,  tab: 'calc' },
   '/discount': { page: discount, tab: 'calc' },
   '/convert':  { page: convert,  tab: 'calc' },
+  '/sudoku':   { page: sudoku,   tab: 'calc' },
   '/settings': { page: settings, tab: 'settings' },
 };
 
