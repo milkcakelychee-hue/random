@@ -733,7 +733,7 @@ function renderAdjust(root) {
         <button type="button" class="adj-ib" data-act="reset" aria-label="รีเซ็ต">${icon('rotate-ccw', 20, 2)}</button>
       </div>
     </div>
-    <div class="surface adj-view"><canvas class="adj-canvas"></canvas></div>
+    <button type="button" class="surface adj-view" aria-label="ดูภาพใหญ่"><canvas class="adj-canvas"></canvas></button>
     <div class="seg seg-2 adj-seg" role="group" aria-label="ฟิลเตอร์">
       <button type="button" class="seg-btn" data-filter="color">สีเดิม</button>
       <button type="button" class="seg-btn" data-filter="bw">ขาวดำ</button>
@@ -802,6 +802,7 @@ function renderAdjust(root) {
   for (const r of root.querySelectorAll('.adj-range')) {
     r.addEventListener('input', () => { page[r.dataset.key] = +r.value; sync(); paint(); });
   }
+  box.addEventListener('click', () => { if (base) openViewer(page, cv); });
   root.querySelector('[data-act="rotate"]').addEventListener('click', () => {
     page.rotation = (page.rotation + 90) % 360; loadBase();
   });
@@ -820,4 +821,98 @@ function renderAdjust(root) {
 
   sync();
   loadBase();
+}
+
+/* ---------- ดูภาพใหญ่ (จาก S4) ---------- */
+// เต็มจอ พื้นเข้ม · ถ่างสองนิ้วซูม · แตะสองครั้งซูม 2.5 เท่า/กลับ · ลากเลื่อนตอนซูม · แตะครั้งเดียวหรือปุ่ม × ปิด
+
+function openViewer(page, previewCanvas) {
+  const ov = document.createElement('div');
+  ov.className = 'viewer';
+  ov.innerHTML = `
+    <img class="viewer-img" alt="" draggable="false">
+    <button type="button" class="viewer-close" aria-label="ปิด">${icon('x', 22, 2)}</button>`;
+  document.body.appendChild(ov);
+  document.body.classList.add('modal-open');
+  const img = ov.querySelector('.viewer-img');
+  img.src = previewCanvas.toDataURL('image/jpeg', 0.9);
+  // แทนด้วยภาพความละเอียดเต็มเมื่อพร้อม
+  let fullUrl = null, closed = false;
+  processed(page, MAX_SIDE).then(c => toBlob(c, 'image/jpeg', 0.9).then(b => {
+    c.width = c.height = 0;
+    if (closed) return;
+    fullUrl = URL.createObjectURL(b); img.src = fullUrl;
+  })).catch(() => {});
+
+  let scale = 1, tx = 0, ty = 0;
+  const apply = (anim) => {
+    img.style.transition = anim ? 'transform .2s ease' : 'none';
+    img.style.transform = `translate(${tx}px, ${ty}px) scale(${scale})`;
+  };
+  const clamp = () => {
+    if (scale <= 1) { scale = 1; tx = ty = 0; return; }
+    const mx = img.clientWidth * (scale - 1) / 2, my = img.clientHeight * (scale - 1) / 2;
+    tx = Math.max(-mx, Math.min(mx, tx)); ty = Math.max(-my, Math.min(my, ty));
+  };
+  const close = () => {
+    closed = true;
+    if (fullUrl) URL.revokeObjectURL(fullUrl);
+    ov.remove();
+    document.body.classList.remove('modal-open');
+  };
+  ov.querySelector('.viewer-close').addEventListener('click', close);
+
+  const pts = new Map();
+  let start = null, moved = false, lastTap = 0, tapTimer = 0;
+  ov.addEventListener('pointerdown', e => {
+    if (e.target.closest('.viewer-close')) return;
+    ov.setPointerCapture(e.pointerId);
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    moved = pts.size > 1 ? true : false;
+    start = snapshot();
+  });
+  const snapshot = () => {
+    const p = [...pts.values()];
+    const c = p.length > 1 ? { x: (p[0].x + p[1].x) / 2, y: (p[0].y + p[1].y) / 2 } : p[0];
+    const d = p.length > 1 ? Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y) : 0;
+    return { c, d, scale, tx, ty, n: p.length };
+  };
+  ov.addEventListener('pointermove', e => {
+    if (!pts.has(e.pointerId)) return;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const now = snapshot();
+    if (now.n !== start.n) { start = now; return; }
+    const dx = now.c.x - start.c.x, dy = now.c.y - start.c.y;
+    if (Math.hypot(dx, dy) > 6) moved = true;
+    if (now.n > 1 && start.d) {
+      scale = Math.max(1, Math.min(5, start.scale * now.d / start.d));
+    }
+    tx = start.tx + dx; ty = start.ty + dy;
+    clamp(); apply(false);
+  });
+  const up = e => {
+    pts.delete(e.pointerId);
+    start = snapshot();
+    if (pts.size || moved) return;
+    const t = Date.now();
+    if (t - lastTap < 300) {
+      clearTimeout(tapTimer); lastTap = 0;
+      if (scale > 1) { scale = 1; tx = ty = 0; }
+      else {
+        // ซูมเข้าตรงจุดที่แตะ
+        const r = ov.getBoundingClientRect();
+        scale = 2.5;
+        tx = -(e.clientX - r.left - r.width / 2) * 1.5;
+        ty = -(e.clientY - r.top - r.height / 2) * 1.5;
+        clamp();
+      }
+      apply(true);
+    } else {
+      lastTap = t;
+      tapTimer = setTimeout(() => { if (scale === 1) close(); }, 300);
+    }
+  };
+  ov.addEventListener('pointerup', up);
+  ov.addEventListener('pointercancel', e => { pts.delete(e.pointerId); });
+  ov.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
 }
