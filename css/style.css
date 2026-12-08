@@ -453,7 +453,6 @@ body.kb-open .disc-body { margin-top: 12px; }
 .scan-grid { margin-top: 20px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .scan-thumb { position: relative; height: 218px; border-radius: 24px; padding: 12px; display: flex; align-items: center; justify-content: center; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; transition: box-shadow .15s ease; }
 .scan-img { max-width: 100%; max-height: 100%; border-radius: 8px; box-shadow: 0 1px 3px rgba(10,10,10,.15); pointer-events: none; -webkit-user-drag: none; }
-.scan-img.f-bw { filter: grayscale(1) contrast(1.35) brightness(1.08); }
 .scan-num { position: absolute; left: 20px; bottom: 20px; min-width: 28px; height: 28px; padding: 0 8px; border-radius: 14px; background: var(--ink); color: var(--white); font-weight: 600; font-size: 14px; display: flex; align-items: center; justify-content: center; }
 .scan-del { position: absolute; right: 6px; top: 6px; width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; }
 .scan-del span { width: 30px; height: 30px; border-radius: 15px; background: var(--white); box-shadow: 0 1px 3px rgba(10,10,10,.12); display: flex; align-items: center; justify-content: center; }
@@ -484,3 +483,34 @@ body.scan-pages .page { padding-bottom: calc(60px + var(--nav-bottom) + 40px); }
 .scan-note { margin: 10px 4px 0; font-size: 14px; color: var(--gray); word-break: break-all; }
 .scan-export:disabled { opacity: .6; }
 body.kb-open .scan-bar { display: none; }
+/* สแกน · รูปย่อกำลังทำ */
+.scan-spin { width: 28px; height: 28px; border-radius: 14px; border: 3px solid #D6D6DA; border-top-color: var(--ink); animation: scan-spin .8s linear infinite; }
+@keyframes scan-spin { to { transform: rotate(360deg); } }
+.scan-bar-2 { display: grid; grid-template-columns: 1fr 1.4fr; gap: 12px; }
+.scan-bar-2 .scan-btn { max-width: none; }
+
+/* สแกน · S2 ปรับมุม */
+.crop-stage { position: relative; margin-top: 16px; border-radius: 24px; overflow: hidden; background: #2A2A2D; touch-action: none; box-shadow: 0 1px 2px rgba(10,10,10,.04), 0 10px 28px rgba(10,10,10,.08); }
+.crop-img { position: absolute; }
+.crop-ov { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.crop-handle { position: absolute; left: -22px; top: -22px; width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; pointer-events: none; }
+.crop-handle span { width: 22px; height: 22px; border-radius: 11px; background: var(--white); border: 3px solid var(--ink); box-shadow: 0 2px 6px rgba(0,0,0,.4); transition: width .12s, height .12s, border-radius .12s; }
+.crop-handle.is-active span { width: 28px; height: 28px; border-radius: 14px; }
+.crop-loupe { position: absolute; width: 96px; height: 96px; border-radius: 48px; border: 3px solid var(--white); box-shadow: 0 6px 18px rgba(10,10,10,.25); pointer-events: none; }
+.crop-loupe[hidden] { display: none; }
+
+/* สแกน · S4 ปรับภาพ */
+.adj-top { display: flex; align-items: center; justify-content: space-between; }
+.adj-of { color: var(--gray-heading); font-weight: 500; font-size: 20px; }
+.adj-tools { display: flex; gap: 8px; }
+.adj-ib { width: 44px; height: 44px; border-radius: 22px; background: var(--white); box-shadow: 0 1px 3px rgba(10,10,10,.08); display: flex; align-items: center; justify-content: center; color: var(--ink); }
+.adj-ib:active { background: var(--ink); color: var(--white); }
+.adj-view { margin-top: 16px; height: min(360px, 44vh); border-radius: 24px; display: flex; align-items: center; justify-content: center; }
+.adj-canvas { border-radius: 6px; box-shadow: 0 1px 3px rgba(10,10,10,.15); background: var(--white); }
+.adj-seg { margin-top: 16px; }
+.adj-slider { display: block; margin-top: 12px; border-radius: 24px; padding: 14px 20px 16px; }
+.adj-row { display: flex; justify-content: space-between; font-size: 15px; font-weight: 500; }
+.adj-val { font-family: var(--font-head); font-weight: 600; font-variant-numeric: tabular-nums; }
+.adj-range { -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 4px; margin: 18px 0 8px; border-radius: 2px; background: #D6D6DA; outline: none; touch-action: pan-x; }
+.adj-range::-webkit-slider-thumb { -webkit-appearance: none; width: 28px; height: 28px; border-radius: 14px; background: var(--white); box-shadow: 0 1px 4px rgba(10,10,10,.25); border: 0; }
+.adj-range::-moz-range-thumb { width: 28px; height: 28px; border-radius: 14px; background: var(--white); box-shadow: 0 1px 4px rgba(10,10,10,.25); border: 0; }

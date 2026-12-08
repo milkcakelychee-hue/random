@@ -54,6 +54,14 @@ design/                หน้าจอจาก Claude Design (อ้าง�
 - **เทียบราคา:** "ล้างทั้งหมด" ล้างแค่ตัวเลข หน่วยยังอยู่ · หัวข้อ "คุ้มกว่า" อยู่บรรทัดเดียวเสมอ ราคาต่อหน่วยที่ยาวตัดด้วย …
 - **Git: ห้าม push จนกว่าเจ้าของอนุมัติทุกครั้ง** (เปลี่ยนเมื่อ 17 พ.ย. 2569) commit ในเครื่องได้ · commit ใช้ชื่อและอีเมล noreply ด้านบน
 
+## สแกนเอกสาร (v1.2 · ธ.ค. 2569)
+- สเปก: `scan/APP_SPEC_scan.md`, `scan/BUILD_BRIEF_scan.md` · ดีไซน์ที่อนุมัติ: `design/Scan-*.html` (S3, S2, S4, S5 + PNG, S1, การ์ด/ตั้งค่า)
+- โค้ด: `js/pages/scan.js` (S1–S5 + state ในหน่วยความจำ), `js/scanimage.js` (หาขอบ, ดัดภาพ, ฟิลเตอร์), `js/scanfile.js` (ชื่อไฟล์ + เขียน PDF เอง) · ทดสอบ `tests/scanimage.test.mjs`, `tests/scanfile.test.mjs`
+- **ไม่ใช้ OpenCV / jsPDF** (BUILD_BRIEF เสนอไว้): หาขอบด้วย Otsu + ก้อนสว่างใหญ่สุด, PDF เขียนเองแบบฝัง JPEG · แอปไม่โตขึ้น 8MB และใช้ออฟไลน์ได้ทันที
+- เพิ่มจากสเปกเดิม: ส่งออก **PNG** (หน้าละไฟล์ `_1`, `_2`), ป้ายประเภทเป็นตาราง 2×2, ช่องชื่อสำหรับไฟล์ไม่มี placeholder
+- ค่าที่จำ (ใน `random:prefs`): `fileOwnerName`, `scanLastFilter`, `scanLastFormat`
+- hook `pre-commit` แก้ให้ใช้ sed ได้ทั้ง Mac/Linux แล้ว (เดิมใช้ไม่ได้บน Mac) · บน Mac ต้อง `chmod +x .githooks/pre-commit` ด้วย
+
 ## กติกาเวลาแก้ต่อ
 - เพิ่มไฟล์ใหม่ต้องใส่ชื่อไฟล์ใน `APP_FILES` ของ `sw.js` ด้วย
 - ออกฟีเจอร์หลักใหม่ให้แก้ `APP_VERSION` และ `WHATS_NEW` ใน `js/version.js` ส่วนการแก้เล็กน้อยไม่ต้องแก้เลขเวอร์ชัน

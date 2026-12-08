@@ -2,8 +2,9 @@ import { icon } from '../icons.js';
 import { toolHead } from './toolhead.js';
 import { getPrefs, setPrefs } from '../storage.js';
 import { DOC_TYPES, OTHER, autoBase, fileNames, displayName, buildPdf } from '../scanfile.js';
+import { detectCorners, fullCorners, warp, warpSize, applyFilters, DEFAULT_SHARPNESS, defaultContrast } from '../scanimage.js';
 
-// สแกนเอกสาร: S1 เริ่ม → (S2 ปรับมุม: ขั้นที่ 4) → S3 หน้าเอกสาร → (S4 ปรับภาพ: ขั้นที่ 6) → (S5 ส่งออก: ขั้นที่ 3)
+// สแกนเอกสาร: S1 เริ่ม → S2 ปรับมุม → S3 หน้าเอกสาร ⇄ S4 ปรับภาพ → S5 ส่งออก
 // ภาพอยู่ในหน่วยความจำเท่านั้น ห้ามเก็บลง localStorage / IndexedDB
 
 const MAX_SIDE = 2000;   // ด้านยาวสุดของภาพที่ใช้ทำงาน/ส่งออก
@@ -12,13 +13,17 @@ const THUMB_SIDE = 480;  // รูปย่อในตาราง
 // สถานะของเอกสารที่กำลังทำ (หายเมื่อปิดแอป)
 const doc = { pages: [], filter: null };
 let nextId = 1;
-let view = 'start';      // 'start' | 'pages' | 'export'
+let view = 'start';      // 'start' | 'corners' | 'pages' | 'adjust' | 'export'
+const queue = [];        // หน้าที่เพิ่งถ่าย/เลือก รอปรับมุมทีละหน้า
+let editing = null;      // { page, isNew, source } ของหน้า S2 / { page } ของ S4
 let busy = false;
 
 export function render(root) {
   if (!doc.filter) doc.filter = getPrefs().scanLastFilter === 'color' ? 'color' : 'bw';
-  if (view === 'export' && doc.pages.length) renderExport(root);
-  else if (view === 'pages' && doc.pages.length) renderPages(root);
+  if (view === 'corners' && editing) renderCorners(root);
+  else if (view === 'adjust' && editing && doc.pages.includes(editing.page)) renderAdjust(root);
+  else if (view === 'export' && doc.pages.length) renderExport(root);
+  else if (doc.pages.length) { view = 'pages'; renderPages(root); }
   else { view = 'start'; renderStart(root); }
 }
 
@@ -49,23 +54,96 @@ async function makePage(file) {
   const img = await loadImage(file);
   const full = drawScaled(img, MAX_SIDE);
   const blob = await toBlob(full, 'image/jpeg', 0.92);
-  const thumb = drawScaled(full, THUMB_SIDE);
-  const thumbBlob = await toBlob(thumb, 'image/jpeg', 0.85);
-  full.width = full.height = thumb.width = thumb.height = 0;   // คืนหน่วยความจำ canvas (สำคัญบน iOS)
-  return {
+  // หาขอบบนภาพย่อ แล้วขยายพิกัดกลับเป็นขนาดเต็ม
+  const small = drawScaled(full, 256);
+  const k = full.width / small.width;
+  let found = null;
+  try { found = detectCorners(small.getContext('2d').getImageData(0, 0, small.width, small.height)); } catch {}
+  const page = {
     id: nextId++,
     originalBlob: blob,
-    thumbUrl: URL.createObjectURL(thumbBlob),
-    corners: null, rotation: 0,
-    sharpness: 30, contrast: null,
+    w: full.width, h: full.height,
+    corners: found ? found.map(p => ({ x: Math.min(full.width, p.x * k), y: Math.min(full.height, p.y * k) })) : fullCorners(full.width, full.height),
+    detected: !!found,
+    rotation: 0,
+    filter: doc.filter,
+    sharpness: DEFAULT_SHARPNESS,
+    contrast: defaultContrast(doc.filter),
+    thumbUrl: null,
   };
+  cacheSource(page, full.getContext('2d').getImageData(0, 0, full.width, full.height));
+  small.width = small.height = full.width = full.height = 0;   // คืนหน่วยความจำ canvas (สำคัญบน iOS)
+  return page;
 }
 
-function freePage(p) { URL.revokeObjectURL(p.thumbUrl); }
+/* ---------- ประมวลผลภาพของหน้า ---------- */
+
+// เก็บพิกเซลต้นฉบับไว้แค่หน้าเดียว (หน้าที่กำลังแก้) เพื่อไม่ให้หน่วยความจำบวม
+let srcCache = null;   // { id, data }
+const cacheSource = (page, data) => { srcCache = { id: page.id, data }; };
+async function sourceData(page) {
+  if (srcCache && srcCache.id === page.id) return srcCache.data;
+  const img = await loadImage(page.originalBlob);
+  const c = drawScaled(img, MAX_SIDE);
+  const data = c.getContext('2d').getImageData(0, 0, c.width, c.height);
+  c.width = c.height = 0;
+  cacheSource(page, data);
+  return data;
+}
+
+// ครอป+ดัด+หมุน (ยังไม่ใส่ฟิลเตอร์) → canvas
+async function geometry(page, maxSide) {
+  const src = await sourceData(page);
+  const { w, h } = warpSize(page.corners, maxSide);
+  const out = new ImageData(w, h);
+  warp(src, page.corners, out);
+  const rot = ((page.rotation % 360) + 360) % 360;
+  const c = document.createElement('canvas');
+  const side = rot === 90 || rot === 270;
+  c.width = side ? h : w; c.height = side ? w : h;
+  const ctx = c.getContext('2d');
+  if (!rot) { ctx.putImageData(out, 0, 0); return c; }
+  const tmp = document.createElement('canvas');
+  tmp.width = w; tmp.height = h;
+  tmp.getContext('2d').putImageData(out, 0, 0);
+  ctx.translate(c.width / 2, c.height / 2);
+  ctx.rotate(rot * Math.PI / 180);
+  ctx.drawImage(tmp, -w / 2, -h / 2);
+  tmp.width = tmp.height = 0;
+  return c;
+}
+
+const filterOpts = p => ({ filter: p.filter, sharpness: p.sharpness, contrast: p.contrast });
+
+function filtered(geo, page) {
+  const ctx = geo.getContext('2d');
+  const d = ctx.getImageData(0, 0, geo.width, geo.height);
+  applyFilters(d, filterOpts(page));
+  ctx.putImageData(d, 0, 0);
+  return geo;
+}
+
+const processed = async (page, maxSide) => filtered(await geometry(page, maxSide), page);
+
+async function refreshThumb(page) {
+  const c = await processed(page, THUMB_SIDE);
+  const b = await toBlob(c, 'image/jpeg', 0.85);
+  c.width = c.height = 0;
+  if (page.thumbUrl) URL.revokeObjectURL(page.thumbUrl);
+  page.thumbUrl = URL.createObjectURL(b);
+}
+
+function freePage(p) {
+  if (p.thumbUrl) URL.revokeObjectURL(p.thumbUrl);
+  if (srcCache && srcCache.id === p.id) srcCache = null;
+}
 
 function clearDoc() {
   doc.pages.forEach(freePage);
   doc.pages = [];
+  queue.length = 0;
+  editing = null;
+  srcCache = null;
 }
 
 /* ---------- ตัวเลือกไฟล์ (ใช้ร่วมกันทุกหน้า) ---------- */
@@ -84,15 +162,24 @@ function wireInputs(root) {
       root.classList.add('is-busy');
       try {
         for (const f of files) {
-          try { doc.pages.push(await makePage(f)); } catch {}
+          try { queue.push({ page: await makePage(f), source: input.dataset.input }); } catch {}
         }
       } finally {
         busy = false;
         root.classList.remove('is-busy');
       }
-      if (doc.pages.length) { view = 'pages'; renderPages(root); }
+      nextInQueue(root);
     });
   }
+}
+
+// ปรับมุมหน้าถัดไปในคิว หรือกลับไปหน้าเอกสาร
+function nextInQueue(root) {
+  const q = queue.shift();
+  if (q) { editing = { page: q.page, isNew: true, source: q.source }; view = 'corners'; renderCorners(root); return; }
+  editing = null;
+  if (doc.pages.length) { view = 'pages'; renderPages(root); }
+  else { view = 'start'; leavePages(); renderStart(root); }
 }
 
 const pick = (root, which) => root.querySelector(`[data-input="${which}"]`).click();
@@ -133,7 +220,7 @@ function renderPages(root) {
     <div class="scan-grid">
       ${doc.pages.map((p, i) => `
         <div class="scan-thumb surface" data-id="${p.id}">
-          <img src="${p.thumbUrl}" alt="หน้า ${i + 1}" class="scan-img f-${doc.filter}" draggable="false">
+          ${p.thumbUrl ? `<img src="${p.thumbUrl}" alt="หน้า ${i + 1}" class="scan-img" draggable="false">` : '<span class="scan-spin"></span>'}
           <span class="scan-num">${i + 1}</span>
           <button type="button" class="scan-del" aria-label="ลบหน้า ${i + 1}"><span>${icon('trash', 16, 2)}</span></button>
         </div>`).join('')}
@@ -162,8 +249,10 @@ function renderPages(root) {
   // ฟิลเตอร์ใช้กับทุกหน้า และจำไว้ครั้งหน้า
   for (const b of root.querySelectorAll('[data-filter]')) {
     b.addEventListener('click', () => {
+      if (doc.filter === b.dataset.filter) return;
       doc.filter = b.dataset.filter;
       setPrefs({ scanLastFilter: doc.filter });
+      for (const p of doc.pages) { p.filter = doc.filter; p.contrast = defaultContrast(doc.filter); touch(p); }
       renderPages(root);
     });
   }
@@ -206,7 +295,8 @@ function renderPages(root) {
     });
   }
 
-  wireReorder(root);
+  wireReorder(root, page => { editing = { page }; view = 'adjust'; renderAdjust(root); });
+  refreshMissingThumbs(root);
 }
 
 function leavePages() { document.body.classList.remove('scan-pages', 'modal-open'); }
@@ -214,7 +304,7 @@ window.addEventListener('hashchange', () => { if (location.hash !== '#/scan') do
 
 /* ---------- กดค้างแล้วลากเพื่อเรียง ---------- */
 
-function wireReorder(root) {
+function wireReorder(root, onTap) {
   const grid = root.querySelector('.scan-grid');
   const HOLD_MS = 350, SLOP = 8;
   let timer = null, drag = null, start = null;
@@ -275,7 +365,8 @@ function wireReorder(root) {
     }
     drag = null; start = null;
     if (!wasDrag && tapped) {
-      // ขั้นที่ 6: แตะรูปย่อ → S4 ปรับภาพ
+      const pg = doc.pages.find(p => p.id === +tapped.dataset.id);
+      if (pg) onTap(pg);
     }
   };
 
@@ -297,15 +388,13 @@ function wireReorder(root) {
 const out = { type: DOC_TYPES[0], other: '', name: null, edited: false, format: null };
 let built = null;   // { key, files: Blob[] } หรือ { key, promise }
 
-const decode = blob => loadImage(blob);
 
 // สร้างข้อมูลไฟล์ (ไม่รวมชื่อ) ไว้ก่อนแตะ เพื่อให้ navigator.share ยังอยู่ในจังหวะแตะของผู้ใช้
 async function buildBlobs(format) {
   if (format === 'pdf') {
     const pages = [];
     for (const p of doc.pages) {
-      const img = await decode(p.originalBlob);
-      const c = drawScaled(img, MAX_SIDE);
+      const c = await processed(p, MAX_SIDE);
       const jpeg = new Uint8Array(await (await toBlob(c, 'image/jpeg', 0.8)).arrayBuffer());
       pages.push({ jpeg, w: c.width, h: c.height });
       c.width = c.height = 0;
@@ -314,15 +403,14 @@ async function buildBlobs(format) {
   }
   const blobs = [];
   for (const p of doc.pages) {
-    const img = await decode(p.originalBlob);
-    const c = drawScaled(img, MAX_SIDE);
+    const c = await processed(p, MAX_SIDE);
     blobs.push(await toBlob(c, 'image/png'));
     c.width = c.height = 0;
   }
   return blobs;
 }
 
-const buildKey = () => out.format + ':' + doc.pages.map(p => p.id).join(',');
+const buildKey = () => out.format + ':' + doc.pages.map(p => p.id + '.' + (p.rev || 0)).join(',');
 
 function ensureBuilt(onReady) {
   const key = buildKey();
@@ -466,3 +554,270 @@ function finish(root) {
 }
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+/* ---------- รูปย่อ ---------- */
+
+// มีการแก้หน้า → รูปย่อเก่ายังแสดงจนกว่ารูปใหม่เสร็จ
+function touch(p) { p.rev = (p.rev || 0) + 1; p.stale = true; }
+
+let thumbJob = Promise.resolve();
+function refreshMissingThumbs(root) {
+  for (const p of doc.pages) {
+    if (p.thumbUrl && !p.stale) continue;
+    p.stale = false;
+    const rev = p.rev;
+    thumbJob = thumbJob.then(async () => {
+      if (!doc.pages.includes(p)) return;
+      try { await refreshThumb(p); } catch { return; }
+      if (p.rev !== rev) return;
+      const card = root.querySelector(`.scan-thumb[data-id="${p.id}"]`);
+      if (!card) return;
+      const old = card.querySelector('.scan-img, .scan-spin');
+      const img = document.createElement('img');
+      img.className = 'scan-img'; img.draggable = false; img.alt = '';
+      img.src = p.thumbUrl;
+      old ? old.replaceWith(img) : card.prepend(img);
+    });
+  }
+}
+
+/* ---------- S2 ปรับมุม ---------- */
+
+function renderCorners(root) {
+  const { page, isNew, source } = editing;
+  document.body.classList.add('scan-pages');
+  root.innerHTML = `
+    <div class="scan-top"></div>
+    <h1 class="title-md scan-title">ปรับมุม</h1>
+    <p class="scan-sub">ลากมุมให้ตรงขอบกระดาษ</p>
+    <div class="crop-stage">
+      <canvas class="crop-img"></canvas>
+      <svg class="crop-ov"><defs><mask id="crop-m"><rect width="100%" height="100%" fill="#fff"/><polygon class="crop-hole" fill="#000"/></mask></defs>
+        <rect width="100%" height="100%" fill="rgba(10,10,10,.45)" mask="url(#crop-m)"/>
+        <polygon class="crop-line" fill="none" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/></svg>
+      ${[0, 1, 2, 3].map(i => `<span class="crop-handle" data-i="${i}"><span></span></span>`).join('')}
+      <canvas class="crop-loupe" width="192" height="192" hidden></canvas>
+    </div>
+    <div class="scan-bar scan-bar-2">
+      <button type="button" class="scan-btn surface crop-retake">${isNew ? 'ถ่ายใหม่' : 'ยกเลิก'}</button>
+      <button type="button" class="scan-btn primary crop-use">ใช้ภาพนี้</button>
+    </div>
+    ${fileInputs}`;
+  wireInputs(root);
+
+  const stage = root.querySelector('.crop-stage');
+  const cv = root.querySelector('.crop-img');
+  const loupe = root.querySelector('.crop-loupe');
+  const handles = [...root.querySelectorAll('.crop-handle')];
+  const hole = root.querySelector('.crop-hole'), line = root.querySelector('.crop-line');
+  const corners = page.corners.map(p => ({ ...p }));
+  let k = 1, ox = 0, oy = 0;   // พิกัดภาพ → พิกัดบนจอ
+
+  const layout = async () => {
+    const top = stage.getBoundingClientRect().top;
+    const barH = root.querySelector('.scan-bar').getBoundingClientRect().height;
+    const W = stage.clientWidth, H = Math.max(240, window.innerHeight - top - barH - 12);
+    stage.style.height = H + 'px';
+    k = Math.min(W / page.w, H / page.h);
+    const dw = page.w * k, dh = page.h * k;
+    ox = (W - dw) / 2; oy = (H - dh) / 2;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    cv.width = Math.round(dw * dpr); cv.height = Math.round(dh * dpr);
+    Object.assign(cv.style, { width: dw + 'px', height: dh + 'px', left: ox + 'px', top: oy + 'px' });
+    const src = await sourceData(page);
+    const tmp = document.createElement('canvas');
+    tmp.width = src.width; tmp.height = src.height;
+    tmp.getContext('2d').putImageData(src, 0, 0);
+    cv.getContext('2d').drawImage(tmp, 0, 0, cv.width, cv.height);
+    tmp.width = tmp.height = 0;
+    draw();
+  };
+  const scr = p => ({ x: ox + p.x * k, y: oy + p.y * k });
+  const draw = () => {
+    const pts = corners.map(scr);
+    const str = pts.map(p => `${p.x},${p.y}`).join(' ');
+    hole.setAttribute('points', str); line.setAttribute('points', str);
+    handles.forEach((h, i) => { h.style.transform = `translate(${pts[i].x}px, ${pts[i].y}px)`; });
+  };
+  const showLoupe = (i) => {
+    const p = scr(corners[i]);
+    const L = 96, Z = 2.5;
+    const dpr = cv.width / (page.w * k);
+    let lx = p.x - L / 2, ly = p.y - L - 40;
+    if (ly < 0) ly = p.y + 40;
+    lx = Math.max(0, Math.min(stage.clientWidth - L, lx));
+    Object.assign(loupe.style, { left: lx + 'px', top: ly + 'px' });
+    loupe.hidden = false;
+    const ctx = loupe.getContext('2d');
+    const s = (L / Z) * dpr;   // ขนาดพื้นที่ต้นทางบน canvas
+    const cx = (p.x - ox) * dpr, cy = (p.y - oy) * dpr;
+    ctx.fillStyle = '#0A0A0A'; ctx.fillRect(0, 0, 192, 192);
+    ctx.drawImage(cv, cx - s / 2, cy - s / 2, s, s, 0, 0, 192, 192);
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(96, 96, 12, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = '#0A0A0A'; ctx.lineWidth = 1.5; ctx.stroke();
+  };
+
+  let active = -1, grab = null;
+  stage.addEventListener('pointerdown', e => {
+    const r = stage.getBoundingClientRect();
+    const x = e.clientX - r.left, y = e.clientY - r.top;
+    // จับมุมที่ใกล้นิ้วที่สุด ภายใน 44px
+    let best = -1, bd = 44;
+    corners.forEach((c, i) => { const p = scr(c); const d = Math.hypot(p.x - x, p.y - y); if (d < bd) { bd = d; best = i; } });
+    if (best < 0) return;
+    e.preventDefault();
+    active = best;
+    const p = scr(corners[best]);
+    grab = { dx: p.x - x, dy: p.y - y };
+    stage.setPointerCapture(e.pointerId);
+    handles[best].classList.add('is-active');
+    showLoupe(best);
+  });
+  stage.addEventListener('pointermove', e => {
+    if (active < 0) return;
+    e.preventDefault();
+    const r = stage.getBoundingClientRect();
+    const x = e.clientX - r.left + grab.dx, y = e.clientY - r.top + grab.dy;
+    corners[active] = {
+      x: Math.max(0, Math.min(page.w, (x - ox) / k)),
+      y: Math.max(0, Math.min(page.h, (y - oy) / k)),
+    };
+    draw(); showLoupe(active);
+  });
+  const up = () => {
+    if (active < 0) return;
+    handles[active].classList.remove('is-active');
+    active = -1; loupe.hidden = true;
+  };
+  stage.addEventListener('pointerup', up);
+  stage.addEventListener('pointercancel', up);
+  stage.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
+
+  root.querySelector('.crop-retake').addEventListener('click', () => {
+    if (isNew) {
+      freePage(page);
+      editing = null;
+      pick(root, source);   // เปิดกล้อง/คลังภาพอีกครั้ง (ยังอยู่ในจังหวะแตะ)
+      // ถ้าผู้ใช้ปิดตัวเลือกไปเฉย ๆ จะค้างหน้านี้ → กลับไปหน้าที่เหมาะเมื่อกลับมาที่แอป
+      const back = () => { window.removeEventListener('focus', back); setTimeout(() => { if (!editing && !busy && view === 'corners') nextInQueue(root); }, 600); };
+      window.addEventListener('focus', back);
+    } else {
+      view = 'adjust'; renderAdjust(root);
+    }
+  });
+  root.querySelector('.crop-use').addEventListener('click', () => {
+    page.corners = corners;
+    if (isNew) { doc.pages.push(page); nextInQueue(root); }
+    else { touch(page); view = 'adjust'; renderAdjust(root); }
+  });
+
+  layout();
+}
+
+/* ---------- S4 ปรับภาพ ---------- */
+
+const PREVIEW_SIDE = 1100;
+
+function renderAdjust(root) {
+  const { page } = editing;
+  document.body.classList.add('scan-pages');
+  const i = doc.pages.indexOf(page);
+  const before = JSON.stringify([page.rotation, page.filter, page.sharpness, page.contrast]);
+  root.innerHTML = `
+    <div class="scan-top adj-top">
+      <h1 class="title-md">หน้า ${i + 1} <span class="adj-of">/ ${doc.pages.length}</span></h1>
+      <div class="adj-tools">
+        <button type="button" class="adj-ib" data-act="rotate" aria-label="หมุน">${icon('rotate-cw', 20, 2)}</button>
+        <button type="button" class="adj-ib" data-act="crop" aria-label="ปรับมุมใหม่">${icon('crop', 20, 2)}</button>
+        <button type="button" class="adj-ib" data-act="reset" aria-label="รีเซ็ต">${icon('rotate-ccw', 20, 2)}</button>
+      </div>
+    </div>
+    <div class="surface adj-view"><canvas class="adj-canvas"></canvas></div>
+    <div class="seg seg-2 adj-seg" role="group" aria-label="ฟิลเตอร์">
+      <button type="button" class="seg-btn" data-filter="color">สีเดิม</button>
+      <button type="button" class="seg-btn" data-filter="bw">ขาวดำ</button>
+    </div>
+    <label class="surface adj-slider">
+      <span class="adj-row"><span>ความชัด</span><b class="adj-val" data-for="sharpness"></b></span>
+      <input type="range" class="adj-range" data-key="sharpness" min="0" max="100" step="1">
+    </label>
+    <label class="surface adj-slider">
+      <span class="adj-row"><span>คอนทราสต์</span><b class="adj-val" data-for="contrast"></b></span>
+      <input type="range" class="adj-range is-center" data-key="contrast" min="-50" max="50" step="1">
+    </label>
+    <div class="scan-bar"><button type="button" class="scan-btn primary adj-done">เสร็จ</button></div>`;
+
+  const cv = root.querySelector('.adj-canvas');
+  const box = root.querySelector('.adj-view');
+  let base = null;   // ImageData หลังครอป/หมุน ก่อนฟิลเตอร์
+  let raf = 0;
+
+  const sync = () => {
+    for (const b of root.querySelectorAll('[data-filter]')) b.classList.toggle('is-on', b.dataset.filter === page.filter);
+    for (const r of root.querySelectorAll('.adj-range')) {
+      const v = page[r.dataset.key];
+      r.value = v;
+      const min = +r.min, max = +r.max, pct = (v - min) / (max - min) * 100;
+      if (r.classList.contains('is-center')) {
+        const a = Math.min(50, pct), b = Math.max(50, pct);
+        r.style.background = `linear-gradient(90deg, #D6D6DA ${a}%, var(--ink) ${a}%, var(--ink) ${b}%, #D6D6DA ${b}%)`;
+      } else {
+        r.style.background = `linear-gradient(90deg, var(--ink) ${pct}%, #D6D6DA ${pct}%)`;
+      }
+      root.querySelector(`[data-for="${r.dataset.key}"]`).textContent = r.dataset.key === 'contrast' && v > 0 ? `+${v}` : v;
+    }
+  };
+  const paint = () => {
+    cancelAnimationFrame(raf);
+    raf = requestAnimationFrame(() => {
+      if (!base) return;
+      const d = new ImageData(new Uint8ClampedArray(base.data), base.width, base.height);
+      applyFilters(d, filterOpts(page));
+      cv.getContext('2d').putImageData(d, 0, 0);
+    });
+  };
+  const loadBase = async () => {
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const maxSide = Math.min(PREVIEW_SIDE, Math.round(Math.max(box.clientWidth, box.clientHeight) * dpr));
+    const g = await geometry(page, maxSide);
+    if (!root.contains(cv)) { g.width = g.height = 0; return; }
+    base = g.getContext('2d').getImageData(0, 0, g.width, g.height);
+    cv.width = g.width; cv.height = g.height;
+    g.width = g.height = 0;
+    // ภาพพอดีกล่อง
+    const k = Math.min((box.clientWidth - 32) / cv.width, (box.clientHeight - 32) / cv.height);
+    cv.style.width = cv.width * k + 'px'; cv.style.height = cv.height * k + 'px';
+    paint();
+  };
+
+  for (const b of root.querySelectorAll('[data-filter]')) {
+    b.addEventListener('click', () => {
+      if (page.filter === b.dataset.filter) return;
+      page.filter = b.dataset.filter;
+      page.contrast = defaultContrast(page.filter);
+      sync(); paint();
+    });
+  }
+  for (const r of root.querySelectorAll('.adj-range')) {
+    r.addEventListener('input', () => { page[r.dataset.key] = +r.value; sync(); paint(); });
+  }
+  root.querySelector('[data-act="rotate"]').addEventListener('click', () => {
+    page.rotation = (page.rotation + 90) % 360; loadBase();
+  });
+  root.querySelector('[data-act="crop"]').addEventListener('click', () => {
+    editing = { page, isNew: false }; view = 'corners'; renderCorners(root);
+  });
+  root.querySelector('[data-act="reset"]').addEventListener('click', () => {
+    page.rotation = 0; page.filter = doc.filter;
+    page.sharpness = DEFAULT_SHARPNESS; page.contrast = defaultContrast(page.filter);
+    sync(); loadBase();
+  });
+  root.querySelector('.adj-done').addEventListener('click', () => {
+    if (JSON.stringify([page.rotation, page.filter, page.sharpness, page.contrast]) !== before) touch(page);
+    editing = null; view = 'pages'; renderPages(root);
+  });
+
+  sync();
+  loadBase();
+}
