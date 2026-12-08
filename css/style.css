@@ -416,7 +416,9 @@ body.kb-open .disc-body { margin-top: 12px; }
 .sdk-notes span { display: flex; align-items: center; justify-content: center; font-family: 'Caveat', cursive; font-weight: 600; font-size: 13px; line-height: 1; color: var(--gray); }
 .sdk-cell.sel .sdk-notes span { color: var(--gray-on-black); }
 .sdk-tools { margin-top: 10px; height: 44px; display: flex; align-items: center; justify-content: space-between; }
-.sdk-tool { height: 44px; padding: 0 14px; border-radius: 22px; display: flex; align-items: center; gap: 6px; font-weight: 500; font-size: 15px; color: var(--gray); }
+.sdk-tool { height: 44px; padding: 0 7px; border-radius: 22px; display: flex; align-items: center; gap: 4px; font-weight: 500; font-size: 14px; color: var(--gray); }
+.sdk-tool:disabled { opacity: .35; }
+.sdk-cell.ok:not(.sel):not(.bad) { color: var(--green-ink); background: #EAF6EE; }
 .sdk-tool.on { background: var(--ink); color: var(--white); }
 .sdk-pad { margin-top: 10px; display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 5px; }
 .sdk-key { height: 52px; border-radius: 16px; font-family: var(--font-head); font-size: 24px; text-align: center; }

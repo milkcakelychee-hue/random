@@ -5,6 +5,8 @@ import { generate, conflicts, filledCount, isSolved, difficultyOf, PEERS } from 
 
 const PENCIL = '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/></svg>';
 const ERASE = '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 4H8l-7 8 7 8h13a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2Z"/><path d="m18 9-6 6"/><path d="m12 9 6 6"/></svg>';
+const UNDO = '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>';
+const CHECK = '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>';
 const RESTART = '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>';
 
 export function render(root) {
@@ -17,9 +19,13 @@ export function render(root) {
     notes: valid && Array.isArray(saved.notes) && saved.notes.length === 81 ? saved.notes.slice() : Array(81).fill(''),
     sel: -1,
     pencil: false,
+    check: !!saved.check,
+    history: [],
   };
   const given = i => game.puzzle[i] !== 0;
-  const save = () => setSudoku({ level: s.level, grid: s.grid, notes: s.notes });
+  const save = () => setSudoku({ level: s.level, grid: s.grid, notes: s.notes, check: s.check });
+  // เก็บสถานะก่อนแก้ไว้ย้อนกลับ (ในหน่วยความจำ)
+  const snap = () => { s.history.push({ grid: s.grid.slice(), notes: s.notes.slice(), sel: s.sel }); if (s.history.length > 300) s.history.shift(); };
   save();
 
   root.innerHTML = `
@@ -34,6 +40,8 @@ export function render(root) {
     <div class="sdk-tools">
       <button type="button" class="sdk-tool" data-act="pencil" aria-pressed="false">${PENCIL}ดินสอ</button>
       <button type="button" class="sdk-tool" data-act="erase">${ERASE}ลบ</button>
+      <button type="button" class="sdk-tool" data-act="undo">${UNDO}ย้อน</button>
+      <button type="button" class="sdk-tool" data-act="check" aria-pressed="false">${CHECK}ตรวจ</button>
       <button type="button" class="sdk-tool" data-act="restart">${RESTART}เริ่มใหม่</button>
     </div>
     <div class="sdk-pad" role="group" aria-label="แป้นตัวเลข">
@@ -51,6 +59,8 @@ export function render(root) {
   const cells = [...root.querySelectorAll('.sdk-cell')];
   const count = root.querySelector('.sdk-count');
   const pencilBtn = root.querySelector('[data-act="pencil"]');
+  const undoBtn = root.querySelector('[data-act="undo"]');
+  const checkBtn = root.querySelector('[data-act="check"]');
 
   function paint() {
     const bad = conflicts(s.grid);
@@ -62,7 +72,8 @@ export function render(root) {
         + (given(i) ? ' given' : '')
         + (i === s.sel ? ' sel' : peers.has(i) ? ' peer' : '')
         + (i !== s.sel && selVal && v === selVal ? ' same' : '')
-        + (bad.has(i) ? ' bad' : '');
+        + (bad.has(i) ? ' bad' : '')
+        + (s.check && v && !given(i) && v === game.solution[i] ? ' ok' : '');
       if (v) el.textContent = v;
       else if (s.notes[i]) el.innerHTML = `<span class="sdk-notes">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<span>${s.notes[i].includes(n) ? n : ''}</span>`).join('')}</span>`;
       else el.textContent = '';
@@ -70,6 +81,9 @@ export function render(root) {
     count.textContent = `เติมแล้ว ${filledCount(s.grid)} / 81`;
     pencilBtn.classList.toggle('on', s.pencil);
     pencilBtn.setAttribute('aria-pressed', s.pencil);
+    checkBtn.classList.toggle('on', s.check);
+    checkBtn.setAttribute('aria-pressed', s.check);
+    undoBtn.disabled = !s.history.length;
   }
 
   function input(n) {
@@ -77,10 +91,12 @@ export function render(root) {
     if (i < 0 || given(i)) return;
     if (s.pencil) {
       if (s.grid[i]) return;
+      snap();
       const set = new Set(s.notes[i]);
       set.has(String(n)) ? set.delete(String(n)) : set.add(String(n));
       s.notes[i] = [...set].sort().join('');
     } else {
+      snap();
       s.grid[i] = s.grid[i] === n ? 0 : n;
       s.notes[i] = '';
       // ใส่เลขแล้วลบโน้ตเลขเดียวกันในช่องข้างเคียง
@@ -114,8 +130,10 @@ export function render(root) {
     if (!b) return;
     const act = b.dataset.act;
     if (act === 'pencil') s.pencil = !s.pencil;
-    if (act === 'erase' && s.sel >= 0 && !given(s.sel)) { s.grid[s.sel] = 0; s.notes[s.sel] = ''; save(); }
-    if (act === 'restart') { s.grid = game.puzzle.slice(); s.notes = Array(81).fill(''); s.sel = -1; save(); }
+    if (act === 'erase' && s.sel >= 0 && !given(s.sel) && (s.grid[s.sel] || s.notes[s.sel])) { snap(); s.grid[s.sel] = 0; s.notes[s.sel] = ''; save(); }
+    if (act === 'undo' && s.history.length) { const h = s.history.pop(); s.grid = h.grid; s.notes = h.notes; s.sel = h.sel; save(); }
+    if (act === 'check') { s.check = !s.check; save(); }
+    if (act === 'restart') { snap(); s.grid = game.puzzle.slice(); s.notes = Array(81).fill(''); s.sel = -1; save(); }
     paint();
   });
 
