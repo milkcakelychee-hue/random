@@ -8,7 +8,7 @@ export function render(root) {
       <div>
         <label class="surface name-card">
           <span class="fld-label">ชื่อสำหรับไฟล์</span>
-          <input type="text" class="name-input" placeholder="เช่น ปาณิสรา" autocomplete="off" enterkeyhint="done">
+          <input type="text" class="name-input" autocomplete="off" enterkeyhint="done">
         </label>
         <p class="name-help">ใช้ในชื่อไฟล์ PDF ที่สแกน</p>
       </div>
