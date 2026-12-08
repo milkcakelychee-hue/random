@@ -17,6 +17,11 @@ let view = 'start';      // 'start' | 'corners' | 'pages' | 'adjust' | 'export'
 const queue = [];        // หน้าที่เพิ่งถ่าย/เลือก รอปรับมุมทีละหน้า
 let editing = null;      // { page, isNew, source } ของหน้า S2 / { page } ของ S4
 let busy = false;
+let selecting = false;   // โหมดเลือกหน้าเพื่อส่งออก
+const selected = new Set();
+// หน้าที่จะส่งออก: ที่เลือกไว้ (เรียงตามเอกสาร) หรือทั้งหมด
+const exportPages = () => selecting ? doc.pages.filter(p => selected.has(p.id)) : doc.pages;
+const anySent = () => doc.pages.some(p => p.sent);
 
 export function render(root) {
   if (!doc.filter) doc.filter = getPrefs().scanLastFilter === 'color' ? 'color' : 'bw';
@@ -209,8 +214,9 @@ function renderStart(root) {
 function renderPages(root) {
   const n = doc.pages.length;
   root.innerHTML = `
-    <header class="scan-top">
-      <button type="button" class="scan-cancel">ยกเลิก</button>
+    <header class="scan-top scan-top-2">
+      <button type="button" class="scan-cancel">${anySent() ? 'เสร็จ' : 'ยกเลิก'}</button>
+      ${n > 1 ? `<button type="button" class="scan-select">${selecting ? 'ยกเลิกเลือก' : 'เลือก'}</button>` : ''}
     </header>
     <h1 class="title-md scan-title">เอกสาร <span>(${n} หน้า)</span></h1>
     <div class="seg seg-2 scan-seg" role="group" aria-label="ฟิลเตอร์">
@@ -219,17 +225,20 @@ function renderPages(root) {
     </div>
     <div class="scan-grid">
       ${doc.pages.map((p, i) => `
-        <div class="scan-thumb surface" data-id="${p.id}">
+        <div class="scan-thumb surface ${selecting && selected.has(p.id) ? 'is-picked' : ''}" data-id="${p.id}">
           ${p.thumbUrl ? `<img src="${p.thumbUrl}" alt="หน้า ${i + 1}" class="scan-img" draggable="false">` : '<span class="scan-spin"></span>'}
           <span class="scan-num">${i + 1}</span>
-          <button type="button" class="scan-del" aria-label="ลบหน้า ${i + 1}"><span>${icon('trash', 16, 2)}</span></button>
+          ${p.sent ? `<span class="scan-sent">${icon('check', 12, 3)}ส่งแล้ว</span>` : ''}
+          ${selecting
+            ? `<span class="scan-check" aria-hidden="true">${icon('check', 16, 3)}</span>`
+            : `<button type="button" class="scan-del" aria-label="ลบหน้า ${i + 1}"><span>${icon('trash', 16, 2)}</span></button>`}
         </div>`).join('')}
-      <button type="button" class="scan-add">
+      ${selecting ? '' : `<button type="button" class="scan-add">
         <span class="scan-plus">${icon('plus', 22, 2)}</span>เพิ่มหน้า
-      </button>
+      </button>`}
     </div>
-    <p class="scan-hint">แตะเพื่อปรับภาพ · กดค้างแล้วลากเพื่อเรียงหน้า</p>
-    <div class="scan-bar"><button type="button" class="scan-btn primary scan-next">ถัดไป</button></div>
+    <p class="scan-hint">${selecting ? 'แตะเลือกหน้าที่จะส่งออก' : 'แตะเพื่อปรับภาพ · กดค้างแล้วลากเพื่อเรียงหน้า'}</p>
+    <div class="scan-bar"><button type="button" class="scan-btn primary scan-next" ${selecting && !selected.size ? 'disabled' : ''}>${selecting ? `ถัดไป (${selected.size} หน้า)` : 'ถัดไป'}</button></div>
     <div class="scrim" hidden>
       <div class="pop scan-pick" role="dialog" aria-modal="true" tabindex="-1">
         <button type="button" class="scan-btn primary" data-pick="camera">${icon('camera', 20, 2)}ถ่ายเอกสาร</button>
@@ -237,8 +246,11 @@ function renderPages(root) {
         <button type="button" class="pop-cancel">ยกเลิก</button>
       </div>
       <div class="pop scan-confirm" role="dialog" aria-modal="true" aria-labelledby="discard-title" tabindex="-1">
-        <h2 id="discard-title" class="pop-title">ทิ้งเอกสารนี้ไหม?</h2>
-        <button type="button" class="pop-danger">ทิ้ง</button>
+        ${anySent()
+          ? `<div class="pop-head"><h2 id="discard-title" class="pop-title">ปิดเอกสารนี้ไหม?</h2><span class="pop-text">หน้าที่สแกนไว้จะถูกล้างออก</span></div>
+             <button type="button" class="pop-danger">ปิดเอกสาร</button>`
+          : `<h2 id="discard-title" class="pop-title">ทิ้งเอกสารนี้ไหม?</h2>
+             <button type="button" class="pop-danger">ทิ้ง</button>`}
         <button type="button" class="pop-cancel">กลับไปแก้ต่อ</button>
       </div>
     </div>
@@ -272,10 +284,13 @@ function renderPages(root) {
     btn.addEventListener('click', () => { close(); pick(root, btn.dataset.pick); });
   }
 
-  root.querySelector('.scan-add').addEventListener('click', () => open(pickPop));
+  root.querySelector('.scan-add')?.addEventListener('click', () => open(pickPop));
+  root.querySelector('.scan-select')?.addEventListener('click', () => {
+    selecting = !selecting; selected.clear(); renderPages(root);
+  });
   root.querySelector('.scan-cancel').addEventListener('click', () => open(confirmPop));
   root.querySelector('.pop-danger').addEventListener('click', () => {
-    close(); clearDoc(); built = null; out.type = DOC_TYPES[0]; out.other = ''; out.edited = false; view = 'start'; leavePages(); renderStart(root);
+    close(); clearDoc(); built = null; selecting = false; selected.clear(); out.type = DOC_TYPES[0]; out.other = ''; out.edited = false; out.split = false; out.format = null; out.name = null; view = 'start'; leavePages(); renderStart(root);
   });
   root.querySelector('.scan-next').addEventListener('click', () => {
     view = 'export'; renderExport(root);
@@ -295,7 +310,14 @@ function renderPages(root) {
     });
   }
 
-  wireReorder(root, page => { editing = { page }; view = 'adjust'; renderAdjust(root); });
+  wireReorder(root, page => {
+    if (selecting) {
+      selected.has(page.id) ? selected.delete(page.id) : selected.add(page.id);
+      renderPages(root);
+      return;
+    }
+    editing = { page }; view = 'adjust'; renderAdjust(root);
+  });
   refreshMissingThumbs(root);
 }
 
@@ -315,6 +337,7 @@ function wireReorder(root, onTap) {
     const t = e.target.closest('.scan-thumb');
     if (!t || e.target.closest('.scan-del')) return;
     start = { x: e.clientX, y: e.clientY, el: t, id: e.pointerId };
+    if (selecting) return;   // โหมดเลือก: แตะอย่างเดียว ไม่ลากเรียง
     timer = setTimeout(() => {
       const r = t.getBoundingClientRect();
       drag = { el: t, dx: start.x - r.left, dy: start.y - r.top, w: r.width, h: r.height };
@@ -385,24 +408,25 @@ function wireReorder(root, onTap) {
 /* ---------- S5 ตั้งชื่อและส่งออก ---------- */
 
 // ตั้งค่าของหน้าส่งออก (อยู่ตลอดเอกสารนี้)
-const out = { type: DOC_TYPES[0], other: '', name: null, edited: false, format: null };
+const out = { type: DOC_TYPES[0], other: '', name: null, edited: false, format: null, split: false };
 let built = null;   // { key, files: Blob[] } หรือ { key, promise }
 
 
 // สร้างข้อมูลไฟล์ (ไม่รวมชื่อ) ไว้ก่อนแตะ เพื่อให้ navigator.share ยังอยู่ในจังหวะแตะของผู้ใช้
-async function buildBlobs(format) {
+async function buildBlobs(format, list, split) {
   if (format === 'pdf') {
     const pages = [];
-    for (const p of doc.pages) {
+    for (const p of list) {
       const c = await processed(p, MAX_SIDE);
       const jpeg = new Uint8Array(await (await toBlob(c, 'image/jpeg', 0.8)).arrayBuffer());
       pages.push({ jpeg, w: c.width, h: c.height });
       c.width = c.height = 0;
     }
-    return [new Blob([buildPdf(pages)], { type: 'application/pdf' })];
+    const pdf = arr => new Blob([buildPdf(arr)], { type: 'application/pdf' });
+    return split ? pages.map(pg => pdf([pg])) : [pdf(pages)];
   }
   const blobs = [];
-  for (const p of doc.pages) {
+  for (const p of list) {
     const c = await processed(p, MAX_SIDE);
     blobs.push(await toBlob(c, 'image/png'));
     c.width = c.height = 0;
@@ -410,7 +434,8 @@ async function buildBlobs(format) {
   return blobs;
 }
 
-const buildKey = () => out.format + ':' + doc.pages.map(p => p.id + '.' + (p.rev || 0)).join(',');
+const splitOn = () => out.format === 'pdf' && out.split && exportPages().length > 1;
+const buildKey = () => out.format + (splitOn() ? '/s' : '') + ':' + exportPages().map(p => p.id + '.' + (p.rev || 0)).join(',');
 
 function ensureBuilt(onReady) {
   const key = buildKey();
@@ -420,7 +445,7 @@ function ensureBuilt(onReady) {
     return null;
   }
   const job = { key };
-  job.promise = buildBlobs(out.format).then(f => { job.files = f; if (built === job) onReady(); });
+  job.promise = buildBlobs(out.format, exportPages().slice(), splitOn()).then(f => { job.files = f; if (built === job) onReady(); });
   built = job;
   return null;
 }
@@ -429,10 +454,12 @@ function renderExport(root) {
   document.body.classList.add('scan-pages');
   if (!out.format) out.format = getPrefs().scanLastFormat === 'png' ? 'png' : 'pdf';
   const owner = getPrefs().fileOwnerName;
-  const n = doc.pages.length;
+  const n = exportPages().length;
+  const multi = () => out.format === 'png' || splitOn();
   if (!out.edited) out.name = autoBase({ type: out.type, other: out.other, owner });
   const F = out.format.toUpperCase();
-  const names = fileNames(out.name, out.format, n);
+  const names = fileNames(out.name, out.format, n, splitOn());
+  const ext = out.format;
 
   root.innerHTML = `
     <header class="tool-head"><button type="button" class="back-btn surface scan-back" aria-label="ย้อนกลับ">${icon('arrow-left', 22)}</button></header>
@@ -443,14 +470,19 @@ function renderExport(root) {
       <button type="button" class="seg-btn ${out.format === 'pdf' ? 'is-on' : ''}" data-format="pdf">PDF</button>
       <button type="button" class="seg-btn ${out.format === 'png' ? 'is-on' : ''}" data-format="png">PNG</button>
     </div>
+    ${out.format === 'pdf' && n > 1 ? `
+    <div class="seg seg-2 scan-split" role="group" aria-label="จำนวนไฟล์">
+      <button type="button" class="seg-btn ${!out.split ? 'is-on' : ''}" data-split="0">รวมไฟล์เดียว</button>
+      <button type="button" class="seg-btn ${out.split ? 'is-on' : ''}" data-split="1">แยกหน้าละไฟล์</button>
+    </div>` : ''}
     <p class="scan-label">ประเภทเอกสาร</p>
     <div class="scan-types">
       ${DOC_TYPES.map(t => `<button type="button" class="scan-type ${t === out.type ? 'is-on' : ''}" data-type="${t}">${t}</button>`).join('')}
     </div>
     ${out.type === OTHER ? `<input type="text" class="surface scan-field scan-other" placeholder="พิมพ์ประเภทเอกสาร" value="${esc(out.other)}" autocomplete="off" enterkeyhint="done">` : ''}
     <p class="scan-label">ชื่อไฟล์</p>
-    <input type="text" class="surface scan-field scan-name" value="${esc(displayName(out.name, out.format))}" autocomplete="off" enterkeyhint="done" spellcheck="false">
-    ${out.format === 'png' && n > 1 ? `<p class="scan-note scan-count">ได้ ${n} ไฟล์ · ${esc(names[0])} ถึง _${n}.png</p>` : ''}
+    <input type="text" class="surface scan-field scan-name" value="${esc(displayName(out.name, out.format, multi() && n > 1))}" autocomplete="off" enterkeyhint="done" spellcheck="false">
+    ${multi() && n > 1 ? `<p class="scan-note scan-count">ได้ ${n} ไฟล์ · ${esc(names[0])} ถึง _${n}.${ext}</p>` : ''}
     ${owner ? '' : '<p class="scan-note">ตั้งชื่อสำหรับไฟล์ได้ในหน้าตั้งค่า</p>'}
     <div class="scan-bar"><button type="button" class="scan-btn primary scan-export">${icon('share', 20, 2)}<span>ส่งออก ${F}</span></button></div>`;
 
@@ -464,6 +496,13 @@ function renderExport(root) {
   };
   ensureBuilt(onReady);
 
+  for (const b of root.querySelectorAll('[data-split]')) {
+    b.addEventListener('click', () => {
+      const v = b.dataset.split === '1';
+      if (out.split === v) return;
+      out.split = v; renderExport(root);
+    });
+  }
   root.querySelector('.scan-back').addEventListener('click', () => { view = 'pages'; renderPages(root); });
 
   for (const b of root.querySelectorAll('[data-format]')) {
@@ -488,7 +527,7 @@ function renderExport(root) {
     out.other = other.value;
     if (!out.edited) {
       out.name = autoBase({ type: out.type, other: out.other, owner });
-      nameEl.value = displayName(out.name, out.format);
+      nameEl.value = displayName(out.name, out.format, multi() && n > 1);
       updateCount();
     }
   });
@@ -502,7 +541,7 @@ function renderExport(root) {
   }
   function updateCount() {
     const c = root.querySelector('.scan-count');
-    if (c) c.textContent = `ได้ ${n} ไฟล์ · ${fileNames(out.name, 'png', n)[0]} ถึง _${n}.png`;
+    if (c) c.textContent = `ได้ ${n} ไฟล์ · ${fileNames(out.name, out.format, n, true)[0]} ถึง _${n}.${ext}`;
   }
 
   exportBtn.addEventListener('click', async () => {
@@ -514,7 +553,8 @@ function renderExport(root) {
       ensureBuilt(onReady);
       return;
     }
-    const names = fileNames(out.name, out.format, n);
+    const names = fileNames(out.name, out.format, n, splitOn());
+    const sent = exportPages();
     const type = out.format === 'pdf' ? 'application/pdf' : 'image/png';
     const files = blobs.map((b, i) => new File([b], names[i], { type }));
     // ต้องเรียก share ทันทีในจังหวะแตะ (ห้ามมี await ก่อนหน้า)
@@ -528,7 +568,11 @@ function renderExport(root) {
     } else {
       downloadAll(files);
     }
-    finish(root);
+    // ส่งแล้ว: เก็บเอกสารไว้ต่อ ทำเครื่องหมายหน้าที่ส่ง แล้วกลับหน้าเอกสาร
+    sent.forEach(p => { p.sent = true; });
+    selecting = false; selected.clear();
+    view = 'pages'; renderPages(root);
+    toast(root, `ส่งออกแล้ว ${files.length} ไฟล์`);
   });
 }
 
@@ -543,14 +587,12 @@ function downloadAll(files) {
   }
 }
 
-// ส่งออกเสร็จ → ล้างทุกอย่าง กลับ S1
-function finish(root) {
-  clearDoc();
-  built = null;
-  out.type = DOC_TYPES[0]; out.other = ''; out.name = null; out.edited = false; out.format = null;
-  view = 'start';
-  leavePages();
-  renderStart(root);
+function toast(root, text) {
+  const t = document.createElement('div');
+  t.className = 'scan-toast'; t.textContent = text;
+  root.appendChild(t);
+  setTimeout(() => t.classList.add('is-out'), 1800);
+  setTimeout(() => t.remove(), 2200);
 }
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));

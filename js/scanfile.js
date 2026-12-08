@@ -17,16 +17,17 @@ export function autoBase({ type, other = '', owner = '', date = new Date() }) {
 }
 
 // ชื่อในช่อง → ชื่อไฟล์จริง
-// pdf: ไฟล์เดียว เติม .pdf ถ้าไม่มี · png: หน้าละไฟล์ _1, _2 … (หน้าเดียวไม่เติมเลข)
-export function fileNames(input, format, pageCount) {
-  let base = sanitize(input).replace(/\.(pdf|png)$/i, '').trim() || 'เอกสาร';
-  if (format === 'pdf') return [`${base}.pdf`];
-  if (pageCount <= 1) return [`${base}.png`];
-  return Array.from({ length: pageCount }, (_, i) => `${base}_${i + 1}.png`);
+// pdf: ไฟล์เดียว เติม .pdf ถ้าไม่มี · png หรือ pdf แยก: หน้าละไฟล์ _1, _2 … (หน้าเดียวไม่เติมเลข)
+// split: pdf แยกหน้าละไฟล์ (png แยกเสมอ)
+export function fileNames(input, format, pageCount, split = false) {
+  const base = sanitize(input).replace(/\.(pdf|png)$/i, '').trim() || 'เอกสาร';
+  if (format === 'pdf' && !split) return [`${base}.pdf`];
+  if (pageCount <= 1) return [`${base}.${format}`];
+  return Array.from({ length: pageCount }, (_, i) => `${base}_${i + 1}.${format}`);
 }
 
 // ช่องชื่อไฟล์แสดงอะไร: pdf มีนามสกุล, png ไม่มี
-export const displayName = (base, format) => format === 'pdf' ? `${base}.pdf` : base;
+export const displayName = (base, format, multi = false) => (format === 'pdf' && !multi) ? `${base}.pdf` : base;
 
 /* ---------- PDF ---------- */
 // pages: [{ jpeg: Uint8Array, w, h }] → Uint8Array ของไฟล์ PDF
