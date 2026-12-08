@@ -2,7 +2,7 @@
 const VERSION = new URL(self.location).searchParams.get('v') || 'dev';
 // BUILD ถูกเขียนใหม่อัตโนมัติทุก commit (.githooks/pre-commit) ให้ไฟล์นี้เปลี่ยนทุกครั้งที่ขึ้นเว็บ
 // เบราว์เซอร์จึงรู้ว่ามีของใหม่ แล้วแอปรีโหลดตัวเองเมื่อกลับมาเปิด
-const BUILD = '20261126102305';
+const BUILD = '20261208083358';
 const APP_CACHE = `random-app-${VERSION}-${BUILD}`;
 const FONT_CACHE = 'random-fonts';
 
@@ -27,6 +27,7 @@ const APP_FILES = [
   './js/pages/convert.js',
   './js/pages/settings.js',
   './js/pages/sudoku.js',
+  './js/pages/scan.js',
   './icons/icon-180.png',
   './icons/icon-192.png',
   './icons/icon-512.png',

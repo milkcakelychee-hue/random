@@ -6,6 +6,7 @@ import * as discount from './pages/discount.js';
 import * as convert from './pages/convert.js';
 import * as settings from './pages/settings.js';
 import * as sudoku from './pages/sudoku.js';
+import * as scan from './pages/scan.js';
 
 // เส้นทาง → หน้า และแท็บที่เลือก
 const ROUTES = {
@@ -14,6 +15,7 @@ const ROUTES = {
   '/discount': { page: discount, tab: 'calc' },
   '/convert':  { page: convert,  tab: 'calc' },
   '/sudoku':   { page: sudoku,   tab: 'calc' },
+  '/scan':     { page: scan,     tab: 'calc' },
   '/settings': { page: settings, tab: 'settings' },
 };
 

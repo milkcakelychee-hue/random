@@ -5,6 +5,9 @@ const DEFAULTS = {
   compareUnitB: 'ml',
   convertCategory: 'weight',   // 'weight' | 'volume' | 'length'
   convertFromUnit: 'kg',
+  fileOwnerName: '',           // ชื่อสำหรับไฟล์สแกน
+  scanLastFilter: 'bw',        // 'color' | 'bw'
+  scanLastFormat: 'pdf',       // 'pdf' | 'png'
 };
 
 export function getPrefs() {

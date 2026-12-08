@@ -1,9 +1,17 @@
 import { APP_VERSION, WHATS_NEW } from '../version.js';
+import { getPrefs, setPrefs } from '../storage.js';
 
 export function render(root) {
   root.innerHTML = `
     <h1 class="title-xl settings-title">ตั้งค่า</h1>
     <div class="settings-body">
+      <div>
+        <label class="surface name-card">
+          <span class="fld-label">ชื่อสำหรับไฟล์</span>
+          <input type="text" class="name-input" placeholder="เช่น ปาณิสรา" autocomplete="off" enterkeyhint="done">
+        </label>
+        <p class="name-help">ใช้ในชื่อไฟล์ PDF ที่สแกน</p>
+      </div>
       <div class="surface about-card">
         <div class="about-text">
           <span class="fld-label">เกี่ยวกับแอป</span>
@@ -22,6 +30,11 @@ export function render(root) {
         <button type="button" class="pop-close">ปิด</button>
       </div>
     </div>`;
+
+  const nameInput = root.querySelector('.name-input');
+  nameInput.value = getPrefs().fileOwnerName;
+  nameInput.addEventListener('input', () => setPrefs({ fileOwnerName: nameInput.value.trim() }));
+  nameInput.addEventListener('keydown', e => { if (e.key === 'Enter') nameInput.blur(); });
 
   const scrim = root.querySelector('.scrim');
   const pop = root.querySelector('.pop');

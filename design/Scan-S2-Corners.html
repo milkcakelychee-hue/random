@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>สแกนเอกสาร — S2 ปรับมุม (ร่าง)</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bai+Jamjuree:wght@400;500;600&family=Prompt:wght@500;600&display=swap">
+<style>
+body{margin:0;background:#E5E5E7;display:flex;justify-content:center;padding:24px;font-family:'Bai Jamjuree',sans-serif}
+.phone{position:relative;width:390px;height:844px;border-radius:44px;overflow:hidden;background:radial-gradient(120% 60% at 50% 0%,#FFF 0%,#FAFAFA 70%);color:#0A0A0A;box-shadow:0 20px 60px rgba(0,0,0,.15)}
+.status{height:47px;display:flex;justify-content:space-between;align-items:center;padding:0 32px;font-weight:600;font-size:16px}
+.head{padding:9px 20px 0}.head h1{margin:16px 0 0;font-family:Prompt;font-weight:600;font-size:30px;line-height:44px}.tip{margin:4px 0 0;font-size:15px;color:#68686D}
+.photo{position:absolute;left:20px;right:20px;top:170px;height:520px;border-radius:24px;overflow:hidden;box-shadow:0 1px 2px rgba(10,10,10,.04),0 10px 28px rgba(10,10,10,.08);background:radial-gradient(90% 70% at 40% 40%,#4A3A2E,#2A211B)}
+svg.ov{position:absolute;inset:0}
+.handle{position:absolute;width:44px;height:44px;margin:-22px 0 0 -22px;display:flex;align-items:center;justify-content:center}
+.handle span{width:22px;height:22px;border-radius:11px;background:#fff;border:3px solid #0A0A0A;box-shadow:0 2px 6px rgba(0,0,0,.4)}
+.handle.active span{width:28px;height:28px;border-radius:14px}
+.loupe{position:absolute;width:96px;height:96px;border-radius:48px;border:3px solid #fff;overflow:hidden;box-shadow:0 6px 18px rgba(10,10,10,.25);background:radial-gradient(circle at 40% 40%,#F4F1EA 45%,#3A2D24 46%)}
+.loupe:after{content:'';position:absolute;left:50%;top:50%;width:14px;height:14px;margin:-7px;border:2px solid #0A0A0A;border-radius:7px}
+.bottom{position:absolute;left:0;right:0;bottom:0;padding:0 20px 34px;display:grid;grid-template-columns:1fr 1.4fr;gap:12px}
+.btn{height:60px;border-radius:30px;display:flex;align-items:center;justify-content:center;font-family:Prompt;font-weight:600;font-size:18px}
+.sec{background:linear-gradient(180deg,#F5F5F6,#EDEDEE);box-shadow:inset 0 1px 0 rgba(255,255,255,.95),0 1px 2px rgba(10,10,10,.04);color:#0A0A0A}
+.pri{background:#BFE9CB;color:#176B35}
+</style>
+</head>
+<body>
+<div class="phone">
+  <div class="status"><span>9:41</span><span>●●● ▮</span></div>
+  <div class="head"><h1>ปรับมุม</h1><p class="tip">ลากมุมให้ตรงขอบกระดาษ</p></div>
+  <div class="photo">
+    <!-- กระดาษเอียงบนโต๊ะ -->
+    <svg class="ov" viewBox="0 0 350 520" preserveAspectRatio="none">
+      <polygon points="70,90 285,60 305,470 55,500" fill="#F4F1EA"/>
+      <g stroke="#2B2B2E" stroke-width="5" stroke-linecap="round" opacity=".6">
+        <line x1="130" y1="130" x2="220" y2="120"/><line x1="100" y1="170" x2="260" y2="150"/><line x1="100" y1="200" x2="240" y2="182"/><line x1="100" y1="230" x2="265" y2="212"/><line x1="100" y1="260" x2="200" y2="248"/>
+      </g>
+      <defs><mask id="m"><rect width="350" height="560" fill="#fff"/><polygon points="70,90 285,60 305,470 55,500" fill="#000"/></mask></defs>
+      <rect width="350" height="560" fill="rgba(0,0,0,.45)" mask="url(#m)"/>
+      <polygon points="70,90 285,60 305,470 55,500" fill="none" stroke="#FFFFFF" stroke-width="2.5"/>
+    </svg>
+    <div class="handle" style="left:70px;top:90px"><span></span></div>
+    <div class="handle active" style="left:285px;top:60px"><span></span></div>
+    <div class="handle" style="left:305px;top:470px"><span></span></div>
+    <div class="handle" style="left:55px;top:500px"><span></span></div>
+    <div class="loupe" style="left:200px;top:110px"></div>
+  </div>
+  <div class="bottom"><div class="btn sec">ถ่ายใหม่</div><div class="btn pri">ใช้ภาพนี้</div></div>
+</div>
+</body>
+</html>
